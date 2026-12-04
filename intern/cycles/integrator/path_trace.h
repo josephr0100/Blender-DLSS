@@ -160,6 +160,9 @@ class PathTrace {
   /* Check whether denoiser was run and denoised passes are available. */
   bool has_denoised_result() const;
 
+  /* Whether a final render has different input and output raster sizes. */
+  bool is_render_upscaled() const;
+
   /* Get size and offset (relative to the buffer's full x/y) of the currently rendering tile.
    * In the case of tiled rendering this will return full-frame after all tiles has been rendered.
    *

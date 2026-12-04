@@ -119,7 +119,8 @@ class PathTraceWork {
    * NOTE: Does not perform copy of buffers from the device. Use `copy_render_tile_from_device()`
    * to update host-side data. */
   bool get_render_tile_pixels(const PassAccessor &pass_accessor,
-                              const PassAccessor::Destination &destination);
+                              const PassAccessor::Destination &destination,
+                              bool use_render_resolution = false);
 
   /* Set pass data for baking. */
   bool set_render_tile_pixels(PassAccessor &pass_accessor, const PassAccessor::Source &source);

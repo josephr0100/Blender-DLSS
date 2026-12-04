@@ -1179,10 +1179,8 @@ void PathTrace::process_full_buffer_from_disk(string_view filename)
     set_denoiser_params(denoise_params);
 
     /* Number of samples doesn't matter too much, since the samples count pass will be used. */
-    denoiser_->denoise_buffer(
+    render_state_.has_denoised_result = denoiser_->denoise_buffer(
         full_frame_buffers.params, full_frame_buffers.params, &full_frame_buffers, 0, false);
-
-    render_state_.has_denoised_result = true;
   }
 
   full_frame_state_.render_buffers = &full_frame_buffers;
@@ -1210,6 +1208,48 @@ bool PathTrace::get_render_tile_pixels(const PassAccessor &pass_accessor,
 {
   if (full_frame_state_.render_buffers) {
     return pass_accessor.get_render_tile_pixels(full_frame_state_.render_buffers, destination);
+  }
+
+  const PassAccessor::PassAccessInfo &pass = pass_accessor.get_pass_access_info();
+  const bool reconstructed = render_state_.has_denoised_result && pass.type == PASS_COMBINED &&
+                             pass.mode == PassMode::DENOISED && !pass.is_lightgroup;
+  if (is_render_upscaled() && !reconstructed) {
+    const BufferParams &input = render_state_.effective_big_tile_params;
+    const BufferParams &output = render_state_.effective_denoised_big_tile_params;
+    const int components = destination.num_components;
+    vector<float> pixels(size_t(input.window_width) * input.window_height * components);
+    const PassAccessor::Destination input_destination(pixels.data(), components);
+    for (const unique_ptr<PathTraceWork> &work : path_trace_works_) {
+      if (!work->get_render_tile_pixels(pass_accessor, input_destination, true)) {
+        return false;
+      }
+    }
+
+    /* Only Combined goes through DLSS. Preserve discrete data such as depth and mask IDs in
+     * other passes when lifting them onto the output raster. Vector passes use output pixels. */
+    const float scale_x = float(output.window_width) / input.window_width;
+    const float scale_y = float(output.window_height) / input.window_height;
+    const int pixel_stride = destination.pixel_stride ? destination.pixel_stride : components;
+    parallel_for(0, output.window_height, [&](const int y) {
+      const int input_y = min(int((y + 0.5f) / scale_y), input.window_height - 1);
+      float *dst = destination.pixels + destination.pixel_offset +
+                   (size_t(y) * output.window_width + destination.offset) * pixel_stride;
+      for (int x = 0; x < output.window_width; x++, dst += pixel_stride) {
+        const int input_x = min(int((x + 0.5f) / scale_x), input.window_width - 1);
+        const float *src = pixels.data() +
+                           (size_t(input_y) * input.window_width + input_x) * components;
+        for (int c = 0; c < components; c++) {
+          dst[c] = src[c];
+        }
+        if (pass.type == PASS_MOTION && components == 4) {
+          dst[0] *= scale_x;
+          dst[1] *= scale_y;
+          dst[2] *= scale_x;
+          dst[3] *= scale_y;
+        }
+      }
+    });
+    return true;
   }
 
   if (big_tile_denoise_work_ && render_state_.has_denoised_result) {
@@ -1285,6 +1325,14 @@ const BufferParams &PathTrace::get_render_tile_params() const
   }
 
   return big_tile_params_;
+}
+
+bool PathTrace::is_render_upscaled() const
+{
+  const BufferParams &input = render_state_.effective_big_tile_params;
+  const BufferParams &output = render_state_.effective_denoised_big_tile_params;
+  return input.denoise_frame != INT_MIN &&
+         (input.width != output.width || input.height != output.height);
 }
 
 bool PathTrace::has_denoised_result() const

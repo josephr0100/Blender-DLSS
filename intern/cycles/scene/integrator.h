@@ -152,7 +152,7 @@ class Integrator : public Node {
 
   uint64_t get_kernel_features() const;
 
-  AdaptiveSampling get_adaptive_sampling() const;
+  AdaptiveSampling get_adaptive_sampling(bool background) const;
   DenoiseParams get_denoise_params() const;
   GuidingParams get_guiding_params(const Device *device) const;
 

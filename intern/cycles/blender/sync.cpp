@@ -565,7 +565,7 @@ void BlenderSync::sync_integrator(blender::ViewLayer &b_view_layer,
     if (use_adaptive_sampling) {
       /* If Adaptive Sampling is enabled, use "min_samples" in the Automatic Scrambling Distance
        * algorithm to avoid artifacts common with Adaptive Sampling + Scrambling Distance. */
-      const AdaptiveSampling adaptive_sampling = integrator->get_adaptive_sampling();
+      const AdaptiveSampling adaptive_sampling = integrator->get_adaptive_sampling(background);
       samples = min(samples, adaptive_sampling.min_samples);
     }
     scrambling_distance *= 4.0f / sqrtf(samples);
@@ -1213,48 +1213,49 @@ DenoiseParams BlenderSync::get_denoise_params(blender::Scene &b_scene,
         denoising.use = false;
       }
     }
+  }
 
-    if (denoising.type == DENOISER_DLSS) {
-      /* Disable denoising when DLSS is not supported. */
-      if (!Denoiser::is_device_supported(denoising.type, denoise_device_info)) {
-        denoising.use = false;
-      }
-
-      denoising.start_sample = 0;
-
-      switch ((DenoiserUpscaleQuality)get_enum(cscene,
-                                               "preview_denoising_upscale_quality",
-                                               DENOISER_UPSCALE_NUM,
-                                               DENOISER_UPSCALE_BALANCED))
-      {
-        case DENOISER_UPSCALE_NONE:
-          denoising.quality = DENOISER_QUALITY_HIGH;
-          denoising.upscale_factor = 1.0f;
-          break;
-        case DENOISER_UPSCALE_QUALITY:
-          denoising.quality = DENOISER_QUALITY_HIGH;
-          denoising.upscale_factor = 1.0f / 0.66666667f;
-          break;
-        default:
-        case DENOISER_UPSCALE_BALANCED:
-          denoising.quality = DENOISER_QUALITY_BALANCED;
-          denoising.upscale_factor = 1.0f / 0.58f;
-          break;
-        case DENOISER_UPSCALE_PERFORMANCE:
-          denoising.quality = DENOISER_QUALITY_FAST;
-          denoising.upscale_factor = 2.0f;
-          break;
-        case DENOISER_UPSCALE_ULTRA_PERFORMANCE:
-          denoising.quality = DENOISER_QUALITY_FAST;
-          denoising.upscale_factor = 3.0f;
-          break;
-      }
-
-      denoising.passes = DENOISER_PASS_ALBEDO | DENOISER_PASS_SPECULAR_ALBEDO |
-                         DENOISER_PASS_NORMAL | DENOISER_PASS_ROUGHNESS | DENOISER_PASS_DEPTH |
-                         DENOISER_PASS_BACKWARD_MOTION | DENOISER_PASS_SPECULAR_MOTION;
-      return denoising;
+  if (denoising.type == DENOISER_DLSS) {
+    if (background) {
+      denoising.use_gpu = true;
     }
+    else if (!Denoiser::is_device_supported(denoising.type, denoise_device_info)) {
+      denoising.use = false;
+    }
+
+    const DenoiserUpscaleQuality upscale_quality = static_cast<DenoiserUpscaleQuality>(
+        get_enum(cscene,
+                 background ? "denoising_upscale_quality" : "preview_denoising_upscale_quality",
+                 DENOISER_UPSCALE_NUM,
+                 background ? DENOISER_UPSCALE_NONE : DENOISER_UPSCALE_BALANCED));
+    switch (upscale_quality) {
+      case DENOISER_UPSCALE_NONE:
+        denoising.quality = DENOISER_QUALITY_HIGH;
+        denoising.upscale_factor = 1.0f;
+        break;
+      case DENOISER_UPSCALE_QUALITY:
+        denoising.quality = DENOISER_QUALITY_HIGH;
+        denoising.upscale_factor = 1.0f / 0.66666667f;
+        break;
+      default:
+      case DENOISER_UPSCALE_BALANCED:
+        denoising.quality = DENOISER_QUALITY_BALANCED;
+        denoising.upscale_factor = 1.0f / 0.58f;
+        break;
+      case DENOISER_UPSCALE_PERFORMANCE:
+        denoising.quality = DENOISER_QUALITY_FAST;
+        denoising.upscale_factor = 2.0f;
+        break;
+      case DENOISER_UPSCALE_ULTRA_PERFORMANCE:
+        denoising.quality = DENOISER_QUALITY_FAST;
+        denoising.upscale_factor = 3.0f;
+        break;
+    }
+    denoising.start_sample = 0;
+    denoising.passes = DENOISER_PASS_ALBEDO | DENOISER_PASS_SPECULAR_ALBEDO |
+                       DENOISER_PASS_NORMAL | DENOISER_PASS_ROUGHNESS | DENOISER_PASS_DEPTH |
+                       DENOISER_PASS_BACKWARD_MOTION | DENOISER_PASS_SPECULAR_MOTION;
+    return denoising;
   }
 
   switch (input_passes) {

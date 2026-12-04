@@ -132,16 +132,19 @@ void PathTraceWork::copy_from_denoised_render_buffers(const RenderBuffers *rende
 }
 
 bool PathTraceWork::get_render_tile_pixels(const PassAccessor &pass_accessor,
-                                           const PassAccessor::Destination &destination)
+                                           const PassAccessor::Destination &destination,
+                                           const bool use_render_resolution)
 {
   const int offset_y = (effective_buffer_params_.full_y + effective_buffer_params_.window_y) -
                        (effective_big_tile_params_.full_y + effective_big_tile_params_.window_y);
-  const int width = effective_buffer_params_.width;
-
   PassAccessor::Destination slice_destination = destination;
+  const int width = use_render_resolution ? effective_buffer_params_.window_width :
+                                            effective_buffer_params_.width;
   slice_destination.offset += offset_y * width;
 
-  return pass_accessor.get_render_tile_pixels(buffers_.get(), slice_destination);
+  const BufferParams &buffer_params = use_render_resolution ? effective_buffer_params_ :
+                                                              buffers_->params;
+  return pass_accessor.get_render_tile_pixels(buffers_.get(), buffer_params, slice_destination);
 }
 
 bool PathTraceWork::set_render_tile_pixels(PassAccessor &pass_accessor,

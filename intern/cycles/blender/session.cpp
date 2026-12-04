@@ -7,6 +7,7 @@
 #include "DEG_depsgraph_query.hh"
 #include "DNA_screen_types.h"
 #include "DNA_space_types.h"
+#include "RE_pipeline.h"
 #include "RNA_prototypes.hh"
 
 #include "device/device.h"
@@ -433,6 +434,17 @@ void BlenderSession::render(blender::Depsgraph &b_depsgraph_)
     SessionParams effective_session_params = session_params;
     if (samples != 0 && (!bound_samples || (samples < session_params.samples))) {
       effective_session_params.samples = samples;
+    }
+
+    if (scene->integrator->get_use_denoise() &&
+        scene->integrator->get_denoiser_type() == DENOISER_DLSS)
+    {
+      buffer_params.denoise_frame = b_scene->r.cfra;
+      if ((b_engine.flag & blender::RE_ENGINE_ANIMATION) && !scene->integrator->get_motion_blur())
+      {
+        const blender::Object *camera = RE_GetCamera(b_engine.re);
+        buffer_params.denoise_camera = camera ? int(camera->id.session_uid) : 0;
+      }
     }
 
     /* Update session itself. */

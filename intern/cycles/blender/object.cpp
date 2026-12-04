@@ -13,6 +13,7 @@
 #include "scene/mesh.h"
 #include "scene/object.h"
 #include "scene/particles.h"
+#include "scene/pass.h"
 #include "scene/scene.h"
 #include "scene/shader.h"
 #include "scene/shader_graph.h"
@@ -643,10 +644,28 @@ void BlenderSync::sync_objects_and_motion(blender::RenderData &b_render,
     }
   }
 
-  /* note iteration over motion_times set happens in sorted order */
+  /* DLSS reads backward camera, deformation, and reflection motion. Preserve the full
+   * sampling path if a Vector pass needs forward motion, or if particle lifetime visibility
+   * depends on whether an object exists in the next frame. */
+  bool backward_motion_only = scene->need_motion() == Scene::MOTION_PASS &&
+                              scene->integrator->get_use_denoise() &&
+                              scene->integrator->get_denoiser_type() == DENOISER_DLSS &&
+                              !Pass::contains(scene->passes, PASS_MOTION);
+  if (backward_motion_only) {
+    for (const Object *object : scene->objects) {
+      if (object->get_hide_on_missing_motion()) {
+        backward_motion_only = false;
+        break;
+      }
+    }
+  }
+  if (backward_motion_only) {
+    LOG_DEBUG << "Skipping forward motion synchronization for DLSS Ray Reconstruction.";
+  }
+
+  /* Iterate over motion times in sorted order. The center time is already synchronized. */
   for (const float relative_time : motion_times) {
-    /* center time is already handled. */
-    if (relative_time == 0.0f) {
+    if (relative_time == 0.0f || (backward_motion_only && relative_time > 0.0f)) {
       continue;
     }
 

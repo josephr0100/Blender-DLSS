@@ -212,7 +212,7 @@ void Integrator::device_update(Device *device, DeviceScene *dscene, Scene *scene
     }
   });
 
-  if (use_denoise && denoiser_type == DENOISER_DLSS) {
+  if (!scene->params.background && use_denoise && denoiser_type == DENOISER_DLSS) {
     use_pixel_jitter = true;
   }
 
@@ -474,14 +474,16 @@ uint64_t Integrator::get_kernel_features() const
   return kernel_features;
 }
 
-AdaptiveSampling Integrator::get_adaptive_sampling() const
+AdaptiveSampling Integrator::get_adaptive_sampling(const bool background) const
 {
   AdaptiveSampling adaptive_sampling;
 
   adaptive_sampling.use = use_adaptive_sampling;
 
-  /* Disable sample count pass with upscaling. */
-  if (use_denoise && (denoiser_upscale_factor != 1.0f || denoiser_type == DENOISER_DLSS)) {
+  /* Upscaling and the single-sample interactive DLSS path need uniform sampling. */
+  if (use_denoise &&
+      (denoiser_upscale_factor != 1.0f || (!background && denoiser_type == DENOISER_DLSS)))
+  {
     adaptive_sampling.use = false;
   }
 

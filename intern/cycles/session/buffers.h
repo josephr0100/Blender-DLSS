@@ -95,6 +95,9 @@ class BufferParams : public Node {
   vector<BufferPass> passes;
   ustring layer;
   ustring view;
+  /* Frame and camera identity for temporal denoising. A zero camera disables history reuse. */
+  int denoise_frame = INT_MIN;
+  int denoise_camera = 0;
   int samples = 0;
   float exposure = 1.0f;
   bool use_approximate_shadow_catcher = false;

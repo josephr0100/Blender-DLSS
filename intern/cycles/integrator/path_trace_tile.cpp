@@ -63,6 +63,11 @@ bool PathTraceTile::get_pass_pixels(const string_view pass_name,
   const int num_samples = path_trace_.get_num_render_tile_samples();
 
   PassAccessor::PassAccessInfo pass_access_info(*pass);
+  if (path_trace_.is_render_upscaled() && pass->type == PASS_COMBINED &&
+      pass->mode == PassMode::DENOISED && pass->lightgroup.empty())
+  {
+    pass_access_info.use_sample_count = false;
+  }
   pass_access_info.use_approximate_shadow_catcher = buffer_params.use_approximate_shadow_catcher;
   pass_access_info.use_approximate_shadow_catcher_background =
       pass_access_info.use_approximate_shadow_catcher && !buffer_params.use_transparent_background;

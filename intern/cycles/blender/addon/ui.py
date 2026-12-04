@@ -358,6 +358,13 @@ class CYCLES_RENDER_PT_sampling_render_denoise(CyclesButtonsPanel, Panel):
         sub.active = show_denoise_active(context)
         sub.prop(cscene, "denoiser", text="Denoiser")
 
+        if cscene.denoiser == 'DLSS':
+            if has_dlss_gpu_devices(context):
+                col.prop(cscene, "denoising_upscale_quality")
+            else:
+                col.label(text="Enable an NVIDIA RTX device in Preferences", icon='ERROR')
+            return
+
         col.prop(cscene, "denoising_input_passes", text="Passes")
         if cscene.denoiser == 'OPENIMAGEDENOISE':
             col.prop(cscene, "denoising_prefilter", text="Prefilter")

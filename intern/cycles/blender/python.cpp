@@ -608,6 +608,12 @@ static PyObject *denoise_func(PyObject * /*self*/, PyObject *args, PyObject *key
   DenoiseParams params = BlenderSync::get_denoise_params(
       *b_scene, b_view_layer, true, preferences_device);
   params.use = true;
+  if (params.type == DENOISER_DLSS) {
+    PyErr_SetString(PyExc_ValueError,
+                    "DLSS Ray Reconstruction needs live Cycles render passes. "
+                    "Use Render Image or Render Animation.");
+    return nullptr;
+  }
 
   /* Parse file paths list. */
   vector<string> input;

@@ -497,7 +497,9 @@ void RenderScheduler::report_work_begin(const RenderWork &render_work)
    * NOTE: The work might have the path trace part be all zero: this happens when a post-processing
    * work is scheduled after the path tracing. Check for whether path tracing is actually happening
    * as it is expected to happen in the first work. */
-  if (render_work.resolution_divider == pixel_size_ && render_work.path_trace.num_samples != 0 &&
+  const float resolution_divider = background_ ? render_work.denoised_resolution_divider :
+                                                 render_work.resolution_divider;
+  if (resolution_divider == pixel_size_ && render_work.path_trace.num_samples != 0 &&
       state_.start_render_time == 0.0)
   {
     state_.start_render_time = time_dt();
@@ -514,7 +516,7 @@ void RenderScheduler::report_path_trace_time(const RenderWork &render_work,
     return;
   }
 
-  const double final_time_approx = approximate_final_time(render_work, time);
+  const double final_time_approx = background_ ? time : approximate_final_time(render_work, time);
 
   if (work_is_usable_for_first_render_estimation(render_work)) {
     first_render_time_.path_trace_per_sample = final_time_approx /
@@ -548,7 +550,7 @@ void RenderScheduler::report_adaptive_filter_time(const RenderWork &render_work,
     return;
   }
 
-  const double final_time_approx = approximate_final_time(render_work, time);
+  const double final_time_approx = background_ ? time : approximate_final_time(render_work, time);
 
   if (work_report_reset_average(render_work)) {
     adaptive_filter_time_.reset_average();
@@ -564,7 +566,7 @@ void RenderScheduler::report_denoise_time(const RenderWork &render_work, const d
 {
   denoise_time_.add_wall(time);
 
-  const double final_time_approx = approximate_final_time(render_work, time);
+  const double final_time_approx = background_ ? time : approximate_final_time(render_work, time);
 
   if (work_is_usable_for_first_render_estimation(render_work)) {
     first_render_time_.denoise_time = final_time_approx;
@@ -584,7 +586,7 @@ void RenderScheduler::report_volume_guiding_denoise_time(const RenderWork &rende
 {
   volume_guiding_denoise_time_.add_wall(time);
 
-  const double final_time_approx = approximate_final_time(render_work, time);
+  const double final_time_approx = background_ ? time : approximate_final_time(render_work, time);
 
   if (work_report_reset_average(render_work)) {
     volume_guiding_denoise_time_.reset_average();
@@ -600,7 +602,7 @@ void RenderScheduler::report_display_update_time(const RenderWork &render_work, 
 {
   display_update_time_.add_wall(time);
 
-  const double final_time_approx = approximate_final_time(render_work, time);
+  const double final_time_approx = background_ ? time : approximate_final_time(render_work, time);
 
   if (work_is_usable_for_first_render_estimation(render_work)) {
     first_render_time_.display_update_time = final_time_approx;
@@ -1261,12 +1263,15 @@ bool RenderScheduler::is_denoise_active_during_update() const
 
 bool RenderScheduler::is_denoiser_interactive() const
 {
-  return denoiser_params_.use && denoiser_params_.type == DENOISER_DLSS;
+  /* Final renders accumulate the requested samples and denoise the finished buffer. */
+  return !background_ && denoiser_params_.use && denoiser_params_.type == DENOISER_DLSS;
 }
 
 bool RenderScheduler::work_is_usable_for_first_render_estimation(const RenderWork &render_work)
 {
-  return render_work.resolution_divider == pixel_size_ &&
+  const float resolution_divider = background_ ? render_work.denoised_resolution_divider :
+                                                 render_work.resolution_divider;
+  return resolution_divider == pixel_size_ &&
          render_work.path_trace.start_sample == sample_offset_;
 }
 
@@ -1277,7 +1282,9 @@ bool RenderScheduler::work_report_reset_average(const RenderWork &render_work)
    * incorrect result when trying to estimate time which would have spent on the final resolution.
    *
    * So we only accumulate average for the latest resolution divider which was rendered. */
-  return render_work.resolution_divider != pixel_size_;
+  const float resolution_divider = background_ ? render_work.denoised_resolution_divider :
+                                                 render_work.resolution_divider;
+  return resolution_divider != pixel_size_;
 }
 
 void RenderScheduler::check_time_limit_reached()

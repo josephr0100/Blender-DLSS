@@ -336,13 +336,28 @@ RenderWork Session::run_update_for_next_iteration()
 
   /* Update denoiser settings. */
   {
-    const DenoiseParams denoise_params = scene->integrator->get_denoise_params();
+    DenoiseParams denoise_params = scene->integrator->get_denoise_params();
+    if (params.background && denoise_params.use && denoise_params.type == DENOISER_DLSS &&
+        denoise_params.upscale_factor > 1.0f)
+    {
+      const int min_render_size = min(buffer_params_.width, buffer_params_.height);
+      const bool region_too_small = min_render_size / denoise_params.upscale_factor < 32;
+      if (tile_manager_.has_multiple_tiles() || region_too_small) {
+        if (reset_buffers) {
+          LOG_WARNING << "DLSS is using DLAA because "
+                      << (region_too_small ? "the scaled render region is too small" :
+                                             "this render uses multiple disk tiles");
+        }
+        denoise_params.upscale_factor = 1.0f;
+      }
+    }
     path_trace_->set_denoiser_params(denoise_params);
   }
 
   /* Update adaptive sampling. */
   {
-    const AdaptiveSampling adaptive_sampling = scene->integrator->get_adaptive_sampling();
+    const AdaptiveSampling adaptive_sampling = scene->integrator->get_adaptive_sampling(
+        scene->params.background);
     path_trace_->set_adaptive_sampling(adaptive_sampling);
   }
 

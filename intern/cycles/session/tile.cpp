@@ -360,8 +360,13 @@ void TileManager::update(const BufferParams &params, const Scene *scene)
      * write to a partially configured file. */
     configure_image_spec_from_buffer(&write_state_.image_spec, buffer_params_, tile_size_);
 
-    const DenoiseParams denoise_params = scene->integrator->get_denoise_params();
-    const AdaptiveSampling adaptive_sampling = scene->integrator->get_adaptive_sampling();
+    DenoiseParams denoise_params = scene->integrator->get_denoise_params();
+    if (denoise_params.type == DENOISER_DLSS) {
+      /* Disk tiles are written and assembled at the output resolution. */
+      denoise_params.upscale_factor = 1.0f;
+    }
+    const AdaptiveSampling adaptive_sampling = scene->integrator->get_adaptive_sampling(
+        scene->params.background);
 
     node_to_image_spec_atttributes(
         &write_state_.image_spec, &denoise_params, ATTR_DENOISE_SOCKET_PREFIX);

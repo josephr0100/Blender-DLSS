@@ -565,7 +565,8 @@ void Film::update_passes(Scene *scene)
   }
 
   /* Create passes needed for adaptive sampling. */
-  const AdaptiveSampling adaptive_sampling = integrator->get_adaptive_sampling();
+  const AdaptiveSampling adaptive_sampling = integrator->get_adaptive_sampling(
+      scene->params.background);
   if (adaptive_sampling.use) {
     add_auto_pass(scene, PASS_SAMPLE_COUNT);
     add_auto_pass(scene, PASS_ADAPTIVE_AUX_BUFFER);

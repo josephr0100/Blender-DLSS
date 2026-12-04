@@ -9,6 +9,8 @@
 
 #  include "integrator/denoiser_gpu.h"
 
+#  include <array>
+
 struct NVSDK_NGX_Handle;
 struct NVSDK_NGX_CUDADevice;
 
@@ -23,6 +25,9 @@ class DLSSDenoiser : public DenoiserGPU {
   static bool is_device_supported(const DeviceInfo &device);
 
  private:
+  bool initialize_ngx();
+  bool shutdown_ngx();
+
   bool denoise_create_if_needed(DenoiseContext &context) override;
 
   bool denoise_configure_if_needed(DenoiseContext &context) override;
@@ -59,6 +64,11 @@ class DLSSDenoiser : public DenoiserGPU {
   int last_width_ = 0;
   int last_height_ = 0;
   float last_upscale_factor_ = 0.0f;
+
+  int last_frame_ = INT_MIN;
+  int last_camera_ = 0;
+  ustring last_layer_, last_view_;
+  std::array<int, 4> last_region_{};
 };
 
 CCL_NAMESPACE_END

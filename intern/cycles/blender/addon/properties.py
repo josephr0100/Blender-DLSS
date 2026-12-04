@@ -321,6 +321,7 @@ def enum_denoiser(self, context):
     items = []
     items += enum_optix_denoiser(self, context)
     items += enum_openimagedenoise_denoiser(self, context)
+    items += enum_dlss_denoiser(self, context)
     return items
 
 
@@ -464,6 +465,15 @@ class CyclesRenderSettings(bpy.types.PropertyGroup):
         description="Prefilter noisy guiding (albedo and normal) passes to improve denoising quality when using OpenImageDenoise",
         items=enum_denoising_prefilter,
         default='ACCURATE',
+    )
+    denoising_upscale_quality: EnumProperty(
+        name="DLSS Mode",
+        description="Internal render resolution used by DLSS Ray Reconstruction",
+        items=(
+            ('DLAA', "DLAA", "Denoise at the full output resolution", 0),
+            *enum_denoising_upscale_quality[1:],
+        ),
+        default='DLAA',
     )
     denoising_quality: EnumProperty(
         name="Denoising Quality",

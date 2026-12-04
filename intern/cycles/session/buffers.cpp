@@ -94,6 +94,8 @@ NODE_DEFINE(BufferParams)
 
   SOCKET_STRING(layer, "Layer", ustring());
   SOCKET_STRING(view, "View", ustring());
+  SOCKET_INT(denoise_frame, "Denoise Frame", INT_MIN);
+  SOCKET_INT(denoise_camera, "Denoise Camera", 0);
   SOCKET_INT(samples, "Samples", 0);
   SOCKET_FLOAT(exposure, "Exposure", 1.0f);
   SOCKET_BOOLEAN(use_approximate_shadow_catcher, "Use Approximate Shadow Catcher", false);
@@ -243,7 +245,9 @@ bool BufferParams::modified(const BufferParams &other) const
     return true;
   }
 
-  if (layer != other.layer || view != other.view) {
+  if (layer != other.layer || view != other.view || denoise_frame != other.denoise_frame ||
+      denoise_camera != other.denoise_camera)
+  {
     return true;
   }
 
