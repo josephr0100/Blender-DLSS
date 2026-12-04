@@ -7,13 +7,13 @@ Compilación experimental de Blender 5.3.0 con **NVIDIA DLSS Ray Reconstruction 
 1. Descarga y extrae el ZIP completo. Abre `blender.exe`.
 2. En **Edit → Preferences → System → Cycles Render Devices**, selecciona **OptiX** y habilita tu GPU RTX.
 3. En **Render Properties**, elige **Cycles** y **GPU Compute**.
-4. En **Sampling → Render**, activa **Denoise**, selecciona **NVIDIA DLSS** y elige el modo DLSS. Presiona **F12** para renderizar.
+4. En **Sampling → Render**, activa **Denoise**, selecciona **DLSS** y elige el modo DLSS. Presiona **F12** para renderizar.
 
 ## English
 
 Experimental Blender 5.3.0 build with **NVIDIA DLSS Ray Reconstruction for Cycles final renders**. It supports native-resolution DLAA and DLSS upscaling modes. Requires Windows x64, an NVIDIA GeForce RTX GPU, and an up-to-date NVIDIA driver.
 
-Extract the entire ZIP and launch `blender.exe`. Enable your RTX GPU under **Preferences → System → Cycles Render Devices → OptiX**. Set the render engine to **Cycles** and the device to **GPU Compute**. Under **Sampling → Render**, enable **Denoise**, select **NVIDIA DLSS**, choose a mode, and render with **F12**.
+Extract the entire ZIP and launch `blender.exe`. Enable your RTX GPU under **Preferences → System → Cycles Render Devices → OptiX**. Set the render engine to **Cycles** and the device to **GPU Compute**. Under **Sampling → Render**, enable **Denoise**, select **DLSS**, choose a mode, and render with **F12**.
 
 ## Build and license
 
