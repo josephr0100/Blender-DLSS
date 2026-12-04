@@ -1,5 +1,9 @@
 # Historial de versiones / Changelog
 
+## [v5.3.0-dlss-r2](https://github.com/josephr0100/Blender-DLSS/releases/tag/v5.3.0-dlss-r2) · 2026-12-04
+
+- El ZIP incluye una carpeta `portable` vacía para que Blender inicie con los ajustes de fábrica y guarde las preferencias por separado. / The ZIP includes an empty `portable` folder so Blender starts with factory defaults and stores preferences separately.
+
 ## [v5.3.0-dlss](https://github.com/josephr0100/Blender-DLSS/releases/tag/v5.3.0-dlss) · 2026-12-04
 
 - Primera compilación pública portátil de Blender 5.3.0 para Windows x64. / First public portable Blender 5.3.0 build for Windows x64.
