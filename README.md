@@ -9,11 +9,15 @@ Compilación experimental de Blender 5.3.0 con **NVIDIA DLSS Ray Reconstruction 
 3. En **Render Properties**, elige **Cycles** y **GPU Compute**.
 4. En **Sampling → Render**, activa **Denoise**, selecciona **DLSS** y elige el modo DLSS. Presiona **F12** para renderizar.
 
+Para animaciones lentas o planos estáticos, se recomienda activar **Use Animated Seed** en **Sampling → Advanced** (el icono de reloj junto a **Seed**). Esto cambia el patrón de muestreo en cada fotograma y puede hacer visible el ruido entre fotogramas. [Manual de Blender](https://docs.blender.org/manual/en/4.5/render/cycles/render_settings/sampling.html#advanced)
+
 ## English
 
 Experimental Blender 5.3.0 build with **NVIDIA DLSS Ray Reconstruction for Cycles final renders**. It supports native-resolution DLAA and DLSS upscaling modes. Requires Windows x64, an NVIDIA GeForce RTX GPU, and an up-to-date NVIDIA driver.
 
 Extract the entire ZIP and launch `blender.exe`. Enable your RTX GPU under **Preferences → System → Cycles Render Devices → OptiX**. Set the render engine to **Cycles** and the device to **GPU Compute**. Under **Sampling → Render**, enable **Denoise**, select **DLSS**, choose a mode, and render with **F12**.
+
+For slow-moving animations or static shots, enable **Use Animated Seed** in **Sampling → Advanced** (the clock icon next to **Seed**). This changes the sampling pattern every frame and can make frame-to-frame noise visible. [Blender Manual](https://docs.blender.org/manual/en/4.5/render/cycles/render_settings/sampling.html#advanced)
 
 ## Build and license
 
