@@ -1,6 +1,6 @@
 # Blender 5.3 DLSS Render
 
-[Descargar para Windows x64](https://github.com/josephr0100/Blender-DLSS/releases/tag/v5.3.0-dlss) · [Download for Windows x64](https://github.com/josephr0100/Blender-DLSS/releases/tag/v5.3.0-dlss)
+[Descargar ZIP para Windows x64 / Download](https://github.com/josephr0100/Blender-DLSS/releases/latest/download/Blender-5.3-DLSS-Render-Windows-x64.zip) · [Versiones / Releases](https://github.com/josephr0100/Blender-DLSS/releases) · [Historial / Changelog](CHANGELOG.md)
 
 Compilación experimental de Blender 5.3.0 con **NVIDIA DLSS Ray Reconstruction en el render final de Cycles**. Incluye DLAA a resolución nativa y modos de escalado DLSS. Requiere Windows x64, una GPU NVIDIA GeForce RTX y un controlador NVIDIA actualizado.
 
