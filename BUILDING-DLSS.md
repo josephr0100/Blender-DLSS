@@ -1,12 +1,12 @@
 # Build Blender DLSS Render on Windows
 
-This source tree starts from Blender 5.3 commit [02f0899d78e3](https://projects.blender.org/blender/blender/commit/02f0899d78e374b63e7181d9061e1f7ab03419cc). It includes the local Cycles changes and the subsequent DLSS mode implementation, integrated into the standard Cycles source paths.
+This source tree starts from Blender 5.3 commit [02f0899d78e3](https://projects.blender.org/blender/blender/commit/02f0899d78e374b63e7181d9061e1f7ab03419cc). The standard Cycles source paths include the DLSS modes and the motion cache used by the Windows executable.
 
 From PowerShell, clone the release tag and retrieve the upstream Blender LFS assets and Windows x64 dependency libraries:
 
 ~~~powershell
 $env:GIT_LFS_SKIP_SMUDGE = '1'
-git clone --branch v5.3.0-dlss https://github.com/josephr0100/Blender-DLSS.git
+git clone --branch v5.3.0-dlss-r3 https://github.com/josephr0100/Blender-DLSS.git
 Set-Location Blender-DLSS
 Remove-Item Env:GIT_LFS_SKIP_SMUDGE
 git -c lfs.url=https://projects.blender.org/blender/blender.git/info/lfs lfs pull

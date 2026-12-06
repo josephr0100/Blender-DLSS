@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "BKE_callbacks.hh"
 #include "DNA_userdef_types.h"
 #include "RNA_types.hh"
 
@@ -243,6 +244,46 @@ class BlenderSync {
 
   blender::Object *get_camera_object(blender::View3D *b_v3d, blender::RegionView3D *b_rv3d);
   blender::Object *get_dicing_camera_object(blender::View3D *b_v3d, blender::RegionView3D *b_rv3d);
+
+  bool can_reuse_previous_dlss_motion() const;
+  void apply_previous_dlss_motion();
+  void save_dlss_mesh_positions();
+
+  /* Keep only the last frame's object-space positions for meshes that deform. Camera and
+   * instance motion use the transforms already synchronized by the persistent scene. */
+  struct DLSSMotionCache {
+    struct MeshState {
+      size_t triangles = 0;
+      array<packed_float3> positions;
+    };
+    map<Geometry *, MeshState> meshes;
+    set<Geometry *> deforming_meshes;
+    map<Geometry *, Geometry *> previous_geometry;
+    vector<pair<Object *, Transform>> object_motion;
+    blender::bCallbackFuncStore render_init = {};
+    Transform camera_matrix = transform_identity();
+    string layer;
+    uint32_t camera_id = 0;
+    int frame = 0;
+    int width = 0, height = 0;
+    int border_mode = 0;
+    float border[4] = {};
+    float xasp = 0, yasp = 0, fov = 0;
+    bool enabled = false;
+    bool valid = false;
+    bool consecutive = false;
+    bool unsupported_geometry = false;
+    bool registered = false;
+
+    void invalidate()
+    {
+      valid = false;
+      meshes.clear();
+      deforming_meshes.clear();
+      previous_geometry.clear();
+      object_motion.clear();
+    }
+  } dlss_motion_cache_;
 
   /* variables */
   blender::RenderEngine *b_engine;

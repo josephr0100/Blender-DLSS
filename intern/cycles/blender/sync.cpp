@@ -82,7 +82,12 @@ BlenderSync::BlenderSync(blender::RenderEngine &b_engine,
   max_subdivisions = RNA_int_get(&cscene, "max_subdivisions");
 }
 
-BlenderSync::~BlenderSync() = default;
+BlenderSync::~BlenderSync()
+{
+  if (dlss_motion_cache_.registered) {
+    BKE_callback_remove(&dlss_motion_cache_.render_init, blender::BKE_CB_EVT_RENDER_INIT);
+  }
+}
 
 void BlenderSync::reset(blender::Main &b_data, blender::Scene &b_scene)
 {
@@ -90,6 +95,9 @@ void BlenderSync::reset(blender::Main &b_data, blender::Scene &b_scene)
    * for example after undo.
    * Note that we do not modify the `has_updates_` flag here because the sync
    * reset is also used during viewport navigation. */
+  if (this->b_data != &b_data || this->b_scene != &b_scene) {
+    dlss_motion_cache_.invalidate();
+  }
   this->b_data = &b_data;
   this->b_scene = &b_scene;
 }

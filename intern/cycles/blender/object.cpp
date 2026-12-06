@@ -31,6 +31,9 @@
 #include "DEG_depsgraph_query.hh"
 
 #include "RE_engine.h"
+#include "RE_pipeline.h"
+
+#include <algorithm>
 
 using blender::Object;
 
@@ -255,6 +258,12 @@ Object *BlenderSync::sync_object(blender::ViewLayer &b_view_layer,
     return object;
   }
 
+  Object *previous = dlss_motion_cache_.consecutive ? object_map.find(key) : nullptr;
+  Geometry *previous_mesh = previous ? previous->get_geometry() : nullptr;
+  if (previous) {
+    dlss_motion_cache_.object_motion.emplace_back(previous, previous->get_tfm());
+  }
+
   /* test if we need to sync */
   bool object_updated = object_map.add_or_update(&object, &b_ob.id, &b_parent->id, key) ||
                         !object->tfm_equals(tfm);
@@ -263,6 +272,14 @@ Object *BlenderSync::sync_object(blender::ViewLayer &b_view_layer,
   Geometry *geometry = sync_geometry(
       b_ob_info, object_updated, use_particle_hair, object_geom_task_pool);
   object->set_geometry(geometry);
+  if (previous_mesh && geometry->is_mesh()) {
+    auto &previous_geometries = dlss_motion_cache_.previous_geometry;
+    const auto [found, inserted] = previous_geometries.try_emplace(geometry, previous_mesh);
+    if (!inserted && found->second != previous_mesh) {
+      /* Different instances disagree on the previous mesh. Use the ordinary sampling path. */
+      dlss_motion_cache_.unsupported_geometry = true;
+    }
+  }
 
   /* special case not tracked by object update flags */
 
@@ -576,6 +593,114 @@ void BlenderSync::sync_objects(blender::Depsgraph &b_depsgraph,
   }
 }
 
+bool BlenderSync::can_reuse_previous_dlss_motion() const
+{
+  const DLSSMotionCache &cache = dlss_motion_cache_;
+  if (!cache.consecutive) {
+    return false;
+  }
+  if (cache.unsupported_geometry || scene->camera->get_motion().size() < 2) {
+    LOG_DEBUG << "DLSS previous frame fallback: unsupported geometry or camera motion.";
+    return false;
+  }
+  for (Geometry *geometry : cache.deforming_meshes) {
+    const Mesh *mesh = static_cast<const Mesh *>(geometry);
+    const Attribute *position = mesh->attributes.find(ATTR_STD_POSITION);
+    if (mesh->get_subdivision_type() != Mesh::SUBDIVISION_NONE || position == nullptr) {
+      LOG_DEBUG << "DLSS previous frame fallback: unsupported mesh " << geometry->name;
+      return false;
+    }
+    if (position->has_motion() || position->size == 0) {
+      /* A velocity attribute already provides motion, independently of the previous frame. */
+      continue;
+    }
+    const auto previous = cache.previous_geometry.find(geometry);
+    if (previous != cache.previous_geometry.end() && !cache.meshes.contains(previous->second)) {
+      LOG_DEBUG << "DLSS previous frame fallback: missing previous positions for " << geometry->name;
+      return false;
+    }
+  }
+  return true;
+}
+
+void BlenderSync::apply_previous_dlss_motion()
+{
+  DLSSMotionCache &cache = dlss_motion_cache_;
+  for (const auto &[object, transform] : cache.object_motion) {
+    if (object->get_motion().size() > 1 && object->get_motion()[0] != transform) {
+      object->set_motion_tfm(transform, 0);
+      object->tag_update(scene);
+    }
+  }
+
+  Camera *camera = scene->camera;
+  array<Transform> motion = camera->get_motion();
+  motion[0] = cache.camera_matrix;
+  camera->set_motion(motion);
+  if (cache.fov != camera->get_fov()) {
+    camera->set_fov_pre(cache.fov);
+    camera->set_use_perspective_motion(true);
+  }
+
+  for (Geometry *geometry : cache.deforming_meshes) {
+    Mesh *mesh = static_cast<Mesh *>(geometry);
+    Attribute *position = mesh->attributes.find(ATTR_STD_POSITION);
+    const auto previous = cache.previous_geometry.find(geometry);
+    if (position->has_motion() || position->size == 0 || previous == cache.previous_geometry.end())
+    {
+      continue;
+    }
+    const auto &old_mesh = cache.meshes.at(previous->second);
+    const array<packed_float3> &positions = old_mesh.positions;
+    /* Match sync_mesh_motion's deformation compatibility checks. On topology count changes, that
+     * path keeps object/camera transforms and omits deformation. Animated n-gon triangulation can
+     * reorder triangles without changing the vertex indices used for deformation. */
+    const bool compatible = positions.size() == size_t(position->size) &&
+                            (old_mesh.triangles == mesh->num_triangles() ||
+                             !mesh->attributes.find(ATTR_STD_CORNER_NORMAL));
+    if (compatible && std::memcmp(positions.data(),
+                                  position->data(),
+                                  positions.size() * sizeof(packed_float3)) != 0)
+    {
+      /* Only the backward position is consumed in this DLSS-only mode. */
+      mesh->set_motion_steps(2);
+      position->add_motion(mesh);
+      std::copy_n(positions.data(), positions.size(), position->data_for_write<packed_float3>(1));
+    }
+  }
+}
+
+void BlenderSync::save_dlss_mesh_positions()
+{
+  DLSSMotionCache &cache = dlss_motion_cache_;
+  map<Geometry *, DLSSMotionCache::MeshState> current;
+  for (Geometry *geometry : scene->geometry) {
+    if (geometry->is_mesh() && geometry_synced.contains(geometry)) {
+      const Mesh *mesh = static_cast<const Mesh *>(geometry);
+      const Attribute *position = mesh->attributes.find(ATTR_STD_POSITION);
+      if (position && position->size > 0 && mesh->get_subdivision_type() == Mesh::SUBDIVISION_NONE)
+      {
+        auto &mesh_state = current[geometry];
+        const auto old = cache.meshes.find(geometry);
+        if (old != cache.meshes.end()) {
+          mesh_state = std::move(old->second);
+        }
+        mesh_state.triangles = mesh->num_triangles();
+        mesh_state.positions.resize(position->size);
+        std::copy_n(position->data<packed_float3>(), position->size, mesh_state.positions.data());
+      }
+    }
+    else if (!geometry_synced.contains(geometry)) {
+      /* Unchanged geometry can still use its previous object-space positions. */
+      auto old = cache.meshes.find(geometry);
+      if (old != cache.meshes.end()) {
+        current.emplace(geometry, std::move(old->second));
+      }
+    }
+  }
+  cache.meshes.swap(current);
+}
+
 void BlenderSync::sync_objects_and_motion(blender::RenderData &b_render,
                                           blender::Depsgraph &b_depsgraph,
                                           blender::bScreen *b_screen,
@@ -612,6 +737,44 @@ void BlenderSync::sync_objects_and_motion(blender::RenderData &b_render,
     }
   }
 
+  DLSSMotionCache &cache = dlss_motion_cache_;
+  const blender::Object *render_camera = !b_v3d && b_engine->re ? RE_GetCamera(b_engine->re) :
+                                                                   nullptr;
+  cache.enabled = render_camera && (b_engine->flag & blender::RE_ENGINE_ANIMATION) &&
+                  (b_render.mode & blender::R_PERSISTENT_DATA) &&
+                  !(b_render.scemode & blender::R_MULTIVIEW) &&
+                  scene->camera->get_camera_type() == CAMERA_PERSPECTIVE &&
+                  subframe_center == 0.0f && scene->need_motion() == Scene::MOTION_PASS &&
+                  scene->integrator->get_use_denoise() &&
+                  scene->integrator->get_denoiser_type() == DENOISER_DLSS &&
+                  !Pass::contains(scene->passes, PASS_MOTION);
+  if (cache.enabled && !cache.registered) {
+    /* An engine with persistent data can outlive an animation render. Its next job must
+     * start with an empty cache even if the frame numbers happen to be consecutive. */
+    cache.render_init.arg = &cache;
+    cache.render_init.func = [](blender::Main *, blender::PointerRNA **, int, void *arg) {
+      static_cast<DLSSMotionCache *>(arg)->invalidate();
+    };
+    BKE_callback_add(&cache.render_init, blender::BKE_CB_EVT_RENDER_INIT);
+    cache.registered = true;
+  }
+
+  const uint32_t camera_id = render_camera ? uint32_t(render_camera->id.session_uid) : 0;
+  const int border_mode = b_render.mode & (blender::R_BORDER | blender::R_CROP);
+  const float border[4] = {
+      b_render.border.xmin, b_render.border.ymin, b_render.border.xmax, b_render.border.ymax};
+  cache.consecutive = cache.enabled && cache.valid && frame_center == cache.frame + 1 &&
+                      camera_id != 0 && camera_id == cache.camera_id &&
+                      cache.layer == view_layer.name && cache.width == width &&
+                      cache.height == height && cache.xasp == b_render.xasp &&
+                      cache.yasp == b_render.yasp && cache.border_mode == border_mode &&
+                      (!(border_mode & blender::R_BORDER) ||
+                       std::equal(std::begin(border), std::end(border), std::begin(cache.border)));
+  cache.object_motion.clear();
+  cache.deforming_meshes.clear();
+  cache.previous_geometry.clear();
+  cache.unsupported_geometry = false;
+
   sync_objects(b_depsgraph, b_screen, b_v3d);
 
   /* In the viewport, only motion between previous frame and current frame is of interest, which is
@@ -635,15 +798,6 @@ void BlenderSync::sync_objects_and_motion(blender::RenderData &b_render,
     }
   }
 
-  /* Check which geometry already has motion blur so it can be skipped. */
-  geometry_motion_attribute_synced.clear();
-  for (Geometry *geom : scene->geometry) {
-    const Attribute *attr_P = geom->attributes.find(ATTR_STD_POSITION);
-    if (attr_P && attr_P->has_motion()) {
-      geometry_motion_attribute_synced.insert(geom);
-    }
-  }
-
   /* DLSS reads backward camera, deformation, and reflection motion. Preserve the full
    * sampling path if a Vector pass needs forward motion, or if particle lifetime visibility
    * depends on whether an object exists in the next frame. */
@@ -659,8 +813,49 @@ void BlenderSync::sync_objects_and_motion(blender::RenderData &b_render,
       }
     }
   }
+  const bool used_previous_frame = cache.enabled && backward_motion_only &&
+                                   !progress.get_cancel() && can_reuse_previous_dlss_motion();
+  if (used_previous_frame) {
+    apply_previous_dlss_motion();
+  }
+
+  if (cache.enabled && backward_motion_only && !progress.get_cancel()) {
+    save_dlss_mesh_positions();
+    cache.camera_matrix = scene->camera->get_matrix();
+    cache.fov = scene->camera->get_fov();
+    cache.camera_id = camera_id;
+    cache.frame = frame_center;
+    cache.layer = view_layer.name;
+    cache.xasp = b_render.xasp;
+    cache.yasp = b_render.yasp;
+    cache.width = width;
+    cache.height = height;
+    cache.border_mode = border_mode;
+    std::copy_n(border, 4, cache.border);
+    cache.valid = true;
+  }
+  else {
+    cache.invalidate();
+  }
+  cache.object_motion.clear();
+  cache.previous_geometry.clear();
+  geometry_motion_attribute_synced.clear();
+  if (used_previous_frame) {
+    LOG_DEBUG << "Reusing previous rendered frame motion for DLSS Ray Reconstruction.";
+    return;
+  }
+
   if (backward_motion_only) {
     LOG_DEBUG << "Skipping forward motion synchronization for DLSS Ray Reconstruction.";
+  }
+
+  /* Check which geometry already has motion blur so it can be skipped. */
+  geometry_motion_attribute_synced.clear();
+  for (Geometry *geom : scene->geometry) {
+    const Attribute *attr_P = geom->attributes.find(ATTR_STD_POSITION);
+    if (attr_P && attr_P->has_motion()) {
+      geometry_motion_attribute_synced.insert(geom);
+    }
   }
 
   /* Iterate over motion times in sorted order. The center time is already synchronized. */

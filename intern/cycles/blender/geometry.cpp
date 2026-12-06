@@ -199,6 +199,14 @@ Geometry *BlenderSync::sync_geometry(BObjectInfo &b_ob_info,
     }
   }
 
+  if (dlss_motion_cache_.enabled) {
+    if (geom->is_mesh() && ccl::BKE_object_is_deform_modified(b_ob_info, *b_scene, preview)) {
+      dlss_motion_cache_.deforming_meshes.insert(geom);
+    }
+    else if (geom->is_hair() || geom->is_pointcloud()) {
+      dlss_motion_cache_.unsupported_geometry = true;
+    }
+  }
   geometry_synced.insert(geom);
 
   geom->name = ustring(BKE_id_name(*b_ob_info.object_data));

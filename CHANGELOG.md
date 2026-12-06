@@ -1,5 +1,10 @@
 # Historial de versiones / Changelog
 
+## [v5.3.0-dlss-r3](https://github.com/josephr0100/Blender-DLSS/releases/tag/v5.3.0-dlss-r3) · 2026-12-06
+
+- Se sincronizó el código fuente de la caché de movimiento de DLSS que ya incluía el ejecutable. Con **Persistent Data**, Cycles puede reutilizar el movimiento del fotograma anterior en fotogramas consecutivos compatibles. / Added the source for the DLSS motion cache already present in the executable. With **Persistent Data** enabled, Cycles can reuse motion across eligible consecutive frames.
+- El ZIP limpio incluye los scripts de arranque y diagnóstico de Blender para Windows. / The clean ZIP includes Blender's Windows startup and diagnostic scripts.
+
 ## [v5.3.0-dlss-r2](https://github.com/josephr0100/Blender-DLSS/releases/tag/v5.3.0-dlss-r2) · 2026-12-04
 
 - El ZIP incluye una carpeta `portable` vacía para que Blender inicie con los ajustes de fábrica y guarde las preferencias por separado. / The ZIP includes an empty `portable` folder so Blender starts with factory defaults and stores preferences separately.
